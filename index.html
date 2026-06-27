@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>筋肉回復ウィンドウ マネージャー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card-flip { perspective: 800px; }
+  .progress-bar { transition: width 1s ease; }
+  @keyframes pulse-green { 0%,100%{opacity:1} 50%{opacity:.6} }
+  .pulse-green { animation: pulse-green 2s infinite; }
+</style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+<header class="bg-gray-800 border-b border-gray-700 px-4 py-3">
+  <h1 class="text-xl font-bold text-emerald-400">💪 筋肉回復ウィンドウ マネージャー</h1>
+  <p class="text-gray-400 text-sm">ワークアウト後の筋肉グループ別回復時間管理</p>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+
+  <!-- タブ -->
+  <nav class="flex gap-2 flex-wrap" role="tablist" aria-label="メインナビゲーション">
+    <button role="tab" aria-selected="true" aria-controls="panel-status" id="tab-status"
+      class="tab-btn bg-emerald-600 text-white px-4 py-2 rounded-lg font-semibold text-sm"
+      onclick="switchTab('status')">📊 回復状況</button>
+    <button role="tab" aria-selected="false" aria-controls="panel-log" id="tab-log"
+      class="tab-btn bg-gray-700 text-gray-300 px-4 py-2 rounded-lg font-semibold text-sm"
+      onclick="switchTab('log')">📝 記録する</button>
+    <button role="tab" aria-selected="false" aria-controls="panel-calendar" id="tab-calendar"
+      class="tab-btn bg-gray-700 text-gray-300 px-4 py-2 rounded-lg font-semibold text-sm"
+      onclick="switchTab('calendar')">📅 今週の履歴</button>
+  </nav>
+
+  <!-- 回復状況パネル -->
+  <section id="panel-status" role="tabpanel" aria-labelledby="tab-status">
+    <div id="overload-alert" class="hidden mb-4 bg-red-900 border border-red-500 rounded-lg p-3 text-red-300 text-sm">
+      ⚠️ <strong>過負荷アラート:</strong> <span id="overload-msg"></span>
+    </div>
+    <div id="recovery-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    </div>
+  </section>
+
+  <!-- トレーニング記録パネル -->
+  <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" class="hidden">
+    <div class="bg-gray-800 rounded-xl p-5 space-y-4">
+      <h2 class="text-lg font-bold text-emerald-400">トレーニングを記録</h2>
+      <div>
+        <label class="block text-sm text-gray-400 mb-2">筋肉グループ</label>
+        <div id="muscle-btns" class="flex flex-wrap gap-2">
+        </div>
+        <input type="hidden" id="selected-muscle" value="">
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="exercise-name" class="block text-sm text-gray-400 mb-1">種目名</label>
+          <input id="exercise-name" type="text" placeholder="例: ベンチプレス"
+            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="exercise-datetime" class="block text-sm text-gray-400 mb-1">日時</label>
+          <input id="exercise-datetime" type="datetime-local"
+            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="exercise-sets" class="block text-sm text-gray-400 mb-1">セット数</label>
+          <input id="exercise-sets" type="number" min="1" max="20" value="3"
+            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1">強度</label>
+          <div class="flex gap-2">
+            <button onclick="selectIntensity('low')" id="int-low"
+              class="intensity-btn flex-1 bg-blue-800 border-2 border-blue-500 rounded-lg px-3 py-2 text-sm font-semibold text-blue-300"
+              aria-pressed="true">低 (36h)</button>
+            <button onclick="selectIntensity('mid')" id="int-mid"
+              class="intensity-btn flex-1 bg-gray-700 border-2 border-gray-600 rounded-lg px-3 py-2 text-sm font-semibold text-gray-300"
+              aria-pressed="false">中 (48h)</button>
+            <button onclick="selectIntensity('high')" id="int-high"
+              class="intensity-btn flex-1 bg-gray-700 border-2 border-gray-600 rounded-lg px-3 py-2 text-sm font-semibold text-gray-300"
+              aria-pressed="false">高 (72h)</button>
+          </div>
+        </div>
+      </div>
+      <button onclick="addRecord()" aria-label="トレーニングを記録する"
+        class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg transition-colors">
+        ✅ 記録する
+      </button>
+      <p id="log-feedback" class="text-center text-sm text-emerald-400 hidden">記録しました！</p>
+    </div>
+
+    <!-- 記録一覧 -->
+    <div class="mt-4 bg-gray-800 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-gray-300">記録一覧</h2>
+        <button onclick="clearAllRecords()" class="text-red-400 hover:text-red-300 text-sm" aria-label="全記録を削除">全削除</button>
+      </div>
+      <div id="record-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+    </div>
+  </section>
+
+  <!-- カレンダーパネル -->
+  <section id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" class="hidden">
+    <div class="bg-gray-800 rounded-xl p-5">
+      <h2 class="text-lg font-bold text-gray-300 mb-4">今週のトレーニング履歴</h2>
+      <div id="calendar-grid" class="space-y-2"></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const MUSCLES = [
+  { id: 'chest',  label: '胸 (大胸筋)',     icon: '🏋️' },
+  { id: 'back',   label: '背中 (広背筋)',    icon: '🔙' },
+  { id: 'legs',   label: '脚 (大腿・ハム)', icon: '🦵' },
+  { id: 'shoulder',label: '肩 (三角筋)',    icon: '💪' },
+  { id: 'arms',   label: '腕 (上腕)',        icon: '👊' },
+  { id: 'abs',    label: '腹 (腹直筋)',      icon: '⭕' },
+];
+const INTENSITY_HOURS = { low: 36, mid: 48, high: 72 };
+let selectedIntensity = 'low';
+let selectedMuscle = '';
+
+function getRecords() {
+  return JSON.parse(localStorage.getItem('mrw_records') || '[]');
+}
+function saveRecords(r) {
+  localStorage.setItem('mrw_records', JSON.stringify(r));
+}
+
+function switchTab(name) {
+  ['status','log','calendar'].forEach(t => {
+    document.getElementById('panel-' + t).classList.add('hidden');
+    const btn = document.getElementById('tab-' + t);
+    btn.classList.remove('bg-emerald-600','text-white');
+    btn.classList.add('bg-gray-700','text-gray-300');
+    btn.setAttribute('aria-selected','false');
+  });
+  document.getElementById('panel-' + name).classList.remove('hidden');
+  const active = document.getElementById('tab-' + name);
+  active.classList.add('bg-emerald-600','text-white');
+  active.classList.remove('bg-gray-700','text-gray-300');
+  active.setAttribute('aria-selected','true');
+  if (name === 'status') renderStatus();
+  if (name === 'calendar') renderCalendar();
+  if (name === 'log') renderRecordList();
+}
+
+function initMuscleBtns() {
+  const c = document.getElementById('muscle-btns');
+  c.innerHTML = '';
+  MUSCLES.forEach(m => {
+    const btn = document.createElement('button');
+    btn.id = 'mbtn-' + m.id;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.className = 'muscle-btn bg-gray-700 border-2 border-gray-600 rounded-lg px-3 py-2 text-sm font-semibold text-gray-300 hover:border-emerald-500 transition-colors';
+    btn.innerHTML = m.icon + ' ' + m.label;
+    btn.onclick = () => selectMuscle(m.id);
+    c.appendChild(btn);
+  });
+}
+
+function selectMuscle(id) {
+  selectedMuscle = id;
+  document.getElementById('selected-muscle').value = id;
+  MUSCLES.forEach(m => {
+    const btn = document.getElementById('mbtn-' + m.id);
+    if (m.id === id) {
+      btn.classList.add('border-emerald-500','text-emerald-300');
+      btn.classList.remove('border-gray-600','text-gray-300');
+      btn.setAttribute('aria-pressed','true');
+    } else {
+      btn.classList.remove('border-emerald-500','text-emerald-300');
+      btn.classList.add('border-gray-600','text-gray-300');
+      btn.setAttribute('aria-pressed','false');
+    }
+  });
+}
+
+function selectIntensity(lvl) {
+  selectedIntensity = lvl;
+  ['low','mid','high'].forEach(l => {
+    const btn = document.getElementById('int-' + l);
+    if (l === lvl) {
+      btn.classList.add('bg-blue-800','border-blue-500','text-blue-300');
+      btn.classList.remove('bg-gray-700','border-gray-600','text-gray-300');
+      btn.setAttribute('aria-pressed','true');
+    } else {
+      btn.classList.remove('bg-blue-800','border-blue-500','text-blue-300');
+      btn.classList.add('bg-gray-700','border-gray-600','text-gray-300');
+      btn.setAttribute('aria-pressed','false');
+    }
+  });
+}
+
+function addRecord() {
+  if (!selectedMuscle) { alert('筋肉グループを選択してください'); return; }
+  const name = document.getElementById('exercise-name').value.trim() || '不明な種目';
+  const dt = document.getElementById('exercise-datetime').value;
+  if (!dt) { alert('日時を入力してください'); return; }
+  const sets = parseInt(document.getElementById('exercise-sets').value) || 3;
+  const rec = {
+    id: Date.now(),
+    muscle: selectedMuscle,
+    name,
+    datetime: dt,
+    sets,
+    intensity: selectedIntensity,
+    recoveryHours: INTENSITY_HOURS[selectedIntensity]
+  };
+  const records = getRecords();
+  records.push(rec);
+  saveRecords(records);
+  document.getElementById('log-feedback').classList.remove('hidden');
+  setTimeout(() => document.getElementById('log-feedback').classList.add('hidden'), 2000);
+  renderRecordList();
+  checkOverload();
+}
+
+function clearAllRecords() {
+  if (confirm('全記録を削除しますか？')) {
+    localStorage.removeItem('mrw_records');
+    renderRecordList();
+    renderStatus();
+  }
+}
+
+function renderRecordList() {
+  const records = getRecords().slice().reverse();
+  const c = document.getElementById('record-list');
+  if (!records.length) { c.innerHTML = '<p class="text-gray-500 text-sm">記録がありません</p>'; return; }
+  c.innerHTML = records.map(r => {
+    const m = MUSCLES.find(x => x.id === r.muscle);
+    const intLabel = { low:'低', mid:'中', high:'高' }[r.intensity];
+    return `<div class="flex items-center justify-between bg-gray-700 rounded-lg px-3 py-2 text-sm">
+      <span>${m ? m.icon : ''} ${m ? m.label : r.muscle} / ${r.name}</span>
+      <span class="text-gray-400">${r.datetime.replace('T',' ')} | ${r.sets}set | 強度:${intLabel}(${r.recoveryHours}h)</span>
+      <button onclick="deleteRecord(${r.id})" class="text-red-400 hover:text-red-300 ml-2" aria-label="この記録を削除">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function deleteRecord(id) {
+  saveRecords(getRecords().filter(r => r.id !== id));
+  renderRecordList();
+  renderStatus();
+}
+
+function renderStatus() {
+  const records = getRecords();
+  const now = Date.now();
+  const c = document.getElementById('recovery-cards');
+  c.innerHTML = '';
+  checkOverload();
+
+  MUSCLES.forEach(m => {
+    // 最新記録を取得
+    const latest = records.filter(r => r.muscle === m.id)
+      .sort((a,b) => new Date(b.datetime) - new Date(a.datetime))[0];
+    const card = document.createElement('div');
+    card.className = 'bg-gray-800 rounded-xl p-4 space-y-3';
+    if (!latest) {
+      card.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">${m.icon}</span>
+          <span class="font-bold">${m.label}</span>
+        </div>
+        <p class="text-gray-500 text-sm">記録なし</p>`;
+      c.appendChild(card);
+      return;
+    }
+    const started = new Date(latest.datetime).getTime();
+    const totalMs = latest.recoveryHours * 3600000;
+    const elapsedMs = now - started;
+    const pct = Math.min(100, Math.max(0, (elapsedMs / totalMs) * 100));
+    const remainH = Math.max(0, Math.ceil((totalMs - elapsedMs) / 3600000));
+    const done = pct >= 100;
+    const intLabel = { low:'低', mid:'中', high:'高' }[latest.intensity];
+    card.innerHTML = `
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">${m.icon}</span>
+          <span class="font-bold">${m.label}</span>
+        </div>
+        ${done
+          ? `<span class="pulse-green bg-green-800 text-green-300 text-xs font-bold px-2 py-1 rounded-full">✓ トレーニング可能</span>`
+          : `<span class="bg-orange-900 text-orange-300 text-xs font-bold px-2 py-1 rounded-full">残り ${remainH}時間</span>`
+        }
+      </div>
+      <div>
+        <div class="flex justify-between text-xs text-gray-400 mb-1">
+          <span>${latest.name} / 強度:${intLabel}</span>
+          <span>${Math.round(pct)}%</span>
+        </div>
+        <div class="w-full bg-gray-700 rounded-full h-3" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${m.label}の回復率">
+          <div class="progress-bar h-3 rounded-full ${done ? 'bg-green-500' : 'bg-orange-500'}" style="width:${pct}%"></div>
+        </div>
+      </div>
+      <p class="text-xs text-gray-500">最終: ${latest.datetime.replace('T',' ')} | ${latest.sets}セット</p>`;
+    c.appendChild(card);
+  });
+}
+
+function checkOverload() {
+  const records = getRecords();
+  const now = Date.now();
+  const alerts = [];
+  MUSCLES.forEach(m => {
+    const recent = records.filter(r => r.muscle === m.id && (now - new Date(r.datetime).getTime()) < 48 * 3600000);
+    if (recent.length >= 2) {
+      const mu = MUSCLES.find(x => x.id === m.id);
+      alerts.push(`${mu.icon} ${mu.label} が48時間以内に${recent.length}回トレーニングされています`);
+    }
+  });
+  const alertEl = document.getElementById('overload-alert');
+  if (alerts.length) {
+    document.getElementById('overload-msg').textContent = alerts.join(' / ');
+    alertEl.classList.remove('hidden');
+  } else {
+    alertEl.classList.add('hidden');
+  }
+}
+
+function renderCalendar() {
+  const records = getRecords();
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  monday.setHours(0,0,0,0);
+  const days = ['月','火','水','木','金','土','日'];
+  const c = document.getElementById('calendar-grid');
+  c.innerHTML = '';
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const dEnd = new Date(d); dEnd.setHours(23,59,59,999);
+    const dayRecs = records.filter(r => {
+      const t = new Date(r.datetime);
+      return t >= d && t <= dEnd;
+    });
+    const row = document.createElement('div');
+    row.className = 'flex items-start gap-3 p-3 bg-gray-700 rounded-lg';
+    const isToday = d.toDateString() === now.toDateString();
+    row.innerHTML = `
+      <div class="min-w-[3rem] text-center">
+        <div class="text-xs text-gray-400">${days[i]}</div>
+        <div class="font-bold ${isToday ? 'text-emerald-400' : 'text-white'}">${d.getMonth()+1}/${d.getDate()}</div>
+      </div>
+      <div class="flex-1">
+        ${dayRecs.length === 0
+          ? '<span class="text-gray-500 text-sm">休養日</span>'
+          : dayRecs.map(r => {
+              const mu = MUSCLES.find(x => x.id === r.muscle);
+              const intLabel = { low:'低', mid:'中', high:'高' }[r.intensity];
+              const totalMs = r.recoveryHours * 3600000;
+              const elapsedMs = Date.now() - new Date(r.datetime).getTime();
+              const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
+              return `<span class="inline-flex items-center gap-1 bg-gray-600 rounded-full px-2 py-1 text-xs mr-1 mb-1">
+                ${mu ? mu.icon : ''} ${r.name} (${intLabel}) 回復${pct}%
+              </span>`;
+            }).join('')
+        }
+      </div>`;
+    c.appendChild(row);
+  }
+}
+
+// 初期化
+(function init() {
+  initMuscleBtns();
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('exercise-datetime').value =
+    `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  renderStatus();
+  // 1分ごとに回復状況を更新
+  setInterval(renderStatus, 60000);
+})();
+</script>
+</body>
+</html>
